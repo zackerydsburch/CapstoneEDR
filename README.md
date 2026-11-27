@@ -1,0 +1,1 @@
+Set-Content README.md "Capstone EDR 1.0.0. See the latest release for the full user guide."

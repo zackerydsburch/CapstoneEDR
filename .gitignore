@@ -1,0 +1,12 @@
+# Build output - never commit; release zips go on the GitHub Releases page
+build/
+dist/
+out/
+*.class
+*.jar
+
+# Visual Studio / editor files
+.vs/
+.vscode/
+*.user
+*.suo
