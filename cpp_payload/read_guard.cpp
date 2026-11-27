@@ -41,12 +41,23 @@ static std::string NarrowFromWide(const std::wstring& wide) {
     return out;
 }
 
+// NOTE (found during live testing, 2026-11-24): this used to be a plain
+// "starts with" check, so protecting C:\...\Protected also matched sibling
+// folders such as C:\...\Protected 2 or C:\...\Protected_old. A match now
+// has to end exactly at a folder boundary: the path is the folder itself,
+// or the next character after the folder name is a backslash.
 static bool IsProtectedPath(const std::wstring& path) {
     EnterCriticalSection(&g_protectedLock);
     bool isProtected = false;
     for (const auto& dir : g_protectedDirs) {
-        if (path.size() >= dir.size() &&
-            _wcsnicmp(path.c_str(), dir.c_str(), dir.size()) == 0) {
+        if (dir.empty() || path.size() < dir.size() ||
+            _wcsnicmp(path.c_str(), dir.c_str(), dir.size()) != 0) {
+            continue;
+        }
+        bool atBoundary = path.size() == dir.size()   // the folder itself
+            || dir.back() == L'\\'                      // entry already ends in '\' (e.g. "C:\")
+            || path[dir.size()] == L'\\';               // a file or folder inside it
+        if (atBoundary) {
             isProtected = true;
             break;
         }

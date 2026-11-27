@@ -537,6 +537,17 @@ public class EDRConsole extends JFrame {
             cmd.addAll(paths);
         }
 
+        if (!Files.isRegularFile(injectorPath())) {
+            notProtected.add(pid);
+            setProcessRow(pid, name, "NOT PROTECTED - injector.exe missing");
+            warnInjectorMissing();
+            return;
+        }
+        if (injectorMissingWarned.compareAndSet(true, false)) {
+            appendLog("injector.exe is back - new programs are being protected again.");
+            setStatus("Listening on 127.0.0.1:" + PORT + " | watching for protected programs");
+        }
+
         try {
             ProcessBuilder pb = new ProcessBuilder(cmd);
             pb.directory(injectorPath().getParent().toFile()); // injector finds read_guard.dll here
@@ -571,6 +582,31 @@ public class EDRConsole extends JFrame {
             appendLog("Could not run injector for " + name + " (PID " + pid + "): " + e.getMessage());
             setProcessRow(pid, name, "Failed - see log");
         }
+    }
+
+    // Found during live testing, 2026-11-24: Windows Defender quarantined
+    // injector.exe partway through a session. Before this check, every new
+    // program after that point just showed "Failed - see log" and was
+    // silently left unprotected. Now the user is told once, loudly.
+    private final java.util.concurrent.atomic.AtomicBoolean injectorMissingWarned =
+        new java.util.concurrent.atomic.AtomicBoolean(false);
+
+    private void warnInjectorMissing() {
+        if (!injectorMissingWarned.compareAndSet(false, true)) return;
+        appendLog("WARNING: injector.exe is missing from " + injectorPath().getParent()
+            + " - NEW PROGRAMS ARE NOT BEING PROTECTED. Programs already protected still are.");
+        SwingUtilities.invokeLater(() -> {
+            statusLabel.setText("WARNING: injector.exe missing - new programs are NOT protected");
+            statusLabel.setForeground(new Color(0xc62828));
+            JOptionPane.showMessageDialog(this,
+                "injector.exe has been removed from the Capstone EDR folder:\n"
+                + injectorPath().getParent() + "\n\n"
+                + "New programs are NOT being protected until it is restored.\n\n"
+                + "This is usually Windows Security quarantining it. Check\n"
+                + "Windows Security > Virus & threat protection > Protection history,\n"
+                + "restore the file, and see the README section on Windows Security.",
+                "Capstone EDR - protection stopped", JOptionPane.WARNING_MESSAGE);
+        });
     }
 
     private Path injectorPath() {
@@ -629,7 +665,10 @@ public class EDRConsole extends JFrame {
     }
 
     private void setStatus(String text) {
-        SwingUtilities.invokeLater(() -> statusLabel.setText(text));
+        SwingUtilities.invokeLater(() -> {
+            statusLabel.setText(text);
+            statusLabel.setForeground(UIManager.getColor("Label.foreground"));
+        });
     }
 
     private static String programForPid(String pid) {
